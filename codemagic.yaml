@@ -1,0 +1,77 @@
+workflows:
+  ios-portal-workflow:
+    name: iOS Portal Build
+    max_build_duration: 60
+    instance_type: mac_mini_m1
+    
+    environment:
+      xcode: latest
+      ios_signing:
+        provisioning_profiles:
+          - droidrun_ios_portal_profile
+        certificates:
+          - droidrun_ios_certificate
+    
+    triggering:
+      events:
+        - push
+        - pull_request
+      branch_patterns:
+        - pattern: 'main'
+          include_source: true
+    
+    cache:
+      caching_enabled: true
+      cache_paths:
+        - $HOME/Library/Developer/Xcode/DerivedData
+    
+    scripts:
+      - name: List available Xcode versions
+        script: |
+          ls /Applications | grep Xcode
+      
+      - name: Select Xcode version
+        script: |
+          sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          xcodebuild -version
+      
+      - name: Set project directory
+        script: |
+          cd $CM_BUILD_DIR
+      
+      - name: Clean build
+        script: |
+          xcodebuild clean \
+            -project droidrun-ios-portal.xcodeproj \
+            -scheme droidrun-ios-portal
+      
+      - name: Build and Archive
+        script: |
+          xcodebuild archive \
+            -project droidrun-ios-portal.xcodeproj \
+            -scheme droidrun-ios-portal \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath $BUILD_DIR/droidrun-ios-portal.xcarchive \
+            CODE_SIGN_IDENTITY="iPhone Distribution" \
+            PROVISIONING_PROFILE_SPECIFIER="$CM_PROVISIONING_PROFILE_NAME"
+      
+      - name: Export IPA
+        script: |
+          xcodebuild -exportArchive \
+            -archivePath $BUILD_DIR/droidrun-ios-portal.xcarchive \
+            -exportPath $BUILD_DIR/export \
+            -exportOptionsPlist codemagic/ExportOptions.plist \
+            -allowProvisioningUpdates
+    
+    artifacts:
+      - build/ios/*.ipa
+      - build/ios/*.app
+    
+    publishing:
+      email:
+        recipients:
+          - user@example.com
+        notify:
+          success: true
+          failure: true
